@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Birds, a Rose and Happy New Year</title>
+<meta name="claude:search" content="A 3D Three.js animation where 4,000 birds fly in a wave and gather into a rose made of Happy New Year greetings in many languages. A few hidden I love you phrases can be found by zooming. Snow falls behind. Drag to turn it, pinch or scroll to zoom.">
+<style>
+html,body{height:100%;margin:0;background:#050306;overflow:hidden}
+#stage{position:fixed;inset:0;cursor:grab;touch-action:none}
+canvas{display:block;position:absolute;inset:0}
+#err{position:absolute;inset:45% 20px auto;text-align:center;color:#fff;font:14px system-ui,sans-serif}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&display=swap">
+</head>
+<body>
+<div id="stage"><div id="err"></div></div>
+
+<script type="module">
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+
+/* ---------- New Year greetings: edit freely ---------- */
+const NY = `English:Happy New Year|Albanian:Gëzuar Vitin e Ri|French:Bonne année|Spanish:Feliz Año Nuevo|Italian:Buon anno|German:Frohes neues Jahr|Portuguese:Feliz Ano Novo|Dutch:Gelukkig Nieuwjaar|Greek:Καλή Χρονιά|Russian:С Новым годом|Ukrainian:З Новим роком|Belarusian:З Новым годам|Polish:Szczęśliwego Nowego Roku|Czech:Šťastný nový rok|Slovak:Šťastný nový rok|Slovenian:Srečno novo leto|Croatian:Sretna Nova godina|Serbian:Срећна Нова година|Macedonian:Среќна Нова Година|Bulgarian:Честита Нова година|Romanian:La mulți ani|Hungarian:Boldog új évet|Finnish:Hyvää uutta vuotta|Estonian:Head uut aastat|Latvian:Laimīgu Jauno gadu|Lithuanian:Laimingų Naujųjų metų|Swedish:Gott nytt år|Norwegian:Godt nytt år|Danish:Godt nytår|Icelandic:Gleðilegt nýtt ár|Irish:Athbhliain faoi mhaise duit|Scottish Gaelic:Bliadhna mhath ùr|Welsh:Blwyddyn Newydd Dda|Breton:Bloavezh mat|Basque:Urte berri on|Catalan:Feliç Any Nou|Galician:Feliz Aninovo|West Frisian:Lokkich nijjier|Luxembourgish:E schéint neit Joer|Maltese:Is-Sena t-Tajba|Latin:Felix sit annus novus|Esperanto:Feliĉan novan jaron|Turkish:Mutlu yıllar|Azerbaijani:Yeni iliniz mübarək|Kazakh:Жаңа жылыңызбен|Uzbek:Yangi yilingiz bilan|Tatar:Яңа ел белән|Mongolian:Шинэ жилийн мэнд хүргэе|Armenian:Շնորհավոր Նոր Տարի|Georgian:გილოცავ ახალ წელს|Arabic:كل عام وأنتم بخير|Hebrew:שנה טובה|Persian:سال نو مبارک|Urdu:نیا سال مبارک|Pashto:نوی کال مو مبارک شه|Kurdish:Sersala we pîroz be|Hindi:नव वर्ष की शुभकामनाएँ|Bengali:শুভ নববর্ষ|Punjabi:ਨਵਾਂ ਸਾਲ ਮੁਬਾਰਕ|Gujarati:નવા વર્ષની શુભકામનાઓ|Marathi:नवीन वर्षाच्या शुभेच्छा|Nepali:नयाँ वर्षको शुभकामना|Sinhala:සුබ අලුත් අවුරුද්දක් වේවා|Tamil:புத்தாண்டு வாழ்த்துக்கள்|Telugu:నూతన సంవత్సర శుభాకాంక్షలు|Kannada:ಹೊಸ ವರ್ಷದ ಶುಭಾಶಯಗಳು|Malayalam:പുതുവത്സരാശംസകൾ|Mandarin:新年快乐|Cantonese:新年快樂|Japanese:明けましておめでとう|Korean:새해 복 많이 받으세요|Vietnamese:Chúc mừng năm mới|Thai:สวัสดีปีใหม่|Lao:ສະບາຍດີປີໃໝ່|Khmer:សួស្តីឆ្នាំថ្មី|Burmese:မင်္ဂလာနှစ်သစ်ပါ|Malay:Selamat Tahun Baru|Javanese:Sugeng warsa enggal|Sundanese:Wilujeng taun anyar|Filipino:Manigong Bagong Taon|Cebuano:Malipayong Bag-ong Tuig|Samoan:Manuia le Tausaga Fou|Hawaiian:Hauʻoli Makahiki Hou|Maori:Ngā mihi o te tau hou|Haitian Creole:Bòn Ane|Swahili:Heri ya Mwaka Mpya|Amharic:መልካም አዲስ ዓመት|Somali:Sannad wanaagsan|Zulu:Unyaka omusha omuhle|Xhosa:Unyaka omtsha omhle|Afrikaans:Gelukkige Nuwejaar|Yoruba:Ẹ kú ọdún tuntun|Hausa:Barka da sabuwar shekara|Malagasy:Arahaba tratry ny taona`.split("|").map(s => s.split(":")[1]);
+/* the hidden ones: zoom in to find them */
+const HIDDEN = ["Të dua", "I love you", "Je t'aime", "Ti amo"];
+const TEXTS = [...NY, ...HIDDEN];
+
+const TOTAL = 22186, OFF = 7.5, DUR = OFF + 24;   // OFF = seconds of birds before the rose
+const stage = document.getElementById("stage");
+
+/* ---------- text atlas ---------- */
+const COLS = 4, ROWS = Math.ceil(TEXTS.length / COLS), AW = 4096, CW = AW / COLS, CH = AW / ROWS;
+const cv = document.createElement("canvas"); cv.width = cv.height = AW;
+const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.textBaseline = "middle";
+const boxes = TEXTS.map((t, i) => {
+  const x = (i % COLS) * CW, y = Math.floor(i / COLS) * CH;
+  let fs = 92; g.font = `600 ${fs}px "Cormorant Garamond", Georgia, serif`;
+  const m = g.measureText(t).width;
+  if (m > CW - 24) { fs *= (CW - 24) / m; g.font = `600 ${fs}px "Cormorant Garamond", Georgia, serif`; }
+  const w = g.measureText(t).width;
+  g.fillText(t, x + 12, y + CH / 2);
+  return [x / AW, 1 - (y + CH) / AW, (w + 24) / AW, CH / AW];
+});
+const atlas = new THREE.CanvasTexture(cv);
+atlas.anisotropy = 8;
+
+/* ---------- renderer ---------- */
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" }); }
+catch (e) { document.getElementById("err").textContent = "This device could not start WebGL, so the 3D rose can't be drawn."; throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setClearColor(0x050306);
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, 1, .03, 100);
+
+const U = { uTime:{value:0}, uBloom:{value:0}, uReveal:{value:0}, uGlitch:{value:1}, uMap:{value:atlas}, uRead:{value:0}, uFocus:{value:7} };
+
+/* ---------- the flower's shape, shared by words and petal skin ---------- */
+const SHAPE = `
+uniform float uBloom,uTime,uGlitch,uReveal,uRead,uFocus;
+// pet = (azimuth, layer 0 inner..1 outer, random, unused)
+vec3 petal(float s,float t,vec4 pet){
+  float k=pet.y;
+  float b=smoothstep(0.,1.,clamp(uBloom*1.35-(1.-k)*.35,0.,1.));
+  float len=mix(1.25,2.35,k);
+  float a0=mix(mix(.35,1.05,k), mix(.55,1.30,k), b);   // lean at base (from vertical)
+  float a1=mix(mix(-.75,-.45,k), mix(.12,1.75,k*k), b); // lean at tip
+  float r=.07, y=0.;
+  float ds=s/8.;
+  for(int i=0;i<8;i++){
+    float q=(float(i)+.5)*ds;
+    float a=mix(a0,a1,pow(q,1.25));
+    r+=sin(a)*len*ds; y+=cos(a)*len*ds;
+  }
+  float w=mix(.95,1.85,k)*pow(max(sin(3.14159*min(s*.66+.05,1.)),0.),.55);
+  w*=1.-.18*pow(abs(t),4.)*s;
+  float wrap=t*w/(r+.42);
+  float az=pet.x+wrap+(1.-b)*s*.5;
+  r*=1.+.10*t*t*s*b;
+  y+=.16*t*t*s + sin(t*7.+pet.z*30.)*.06*s*s*s + sin(t*17.+pet.z*9.)*.022*s*s*s*s;
+  r+=k*.02;
+  return vec3(cos(az)*r, y+.55-k*.22, sin(az)*r);
+}
+vec3 stemAt(float h){ return vec3(.10*sin(h*3.2)*(1.-h), mix(-4.3,.45,h), .08*sin(h*5.)*(1.-h)); }
+vec3 glitch(vec3 p,float seed){
+  float tick=floor(uTime*14.);
+  float band=floor(p.y*7.);
+  float n=fract(sin(band*12.9898+tick*78.233)*43758.5453);
+  p.x+=step(.62,n)*(n-.81)*7.*uGlitch;
+  p.x+=(fract(sin(seed*91.7+tick)*4375.5)-.5)*.25*uGlitch;
+  return p;
+}`;
+
+/* ---------- words ---------- */
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+const petals = [];
+[[3,.00],[4,.18],[5,.36],[5,.55],[6,.76],[7,1.0]].forEach(([n,k], L) => {
+  for (let i = 0; i < n; i++) petals.push([i / n * Math.PI * 2 + L * 1.1 + rnd() * .25, k + (rnd() - .5) * .05, rnd(), 0]);
+});
+
+const aKind = new Float32Array(TOTAL), aPet = new Float32Array(TOTAL*4), aUV = new Float32Array(TOTAL*4),
+      aP = new Float32Array(TOTAL*4); // s, t, size, reveal order
+const NSTEM = 1900, NLEAF = 2100, NSEP = 600, NPET = TOTAL - NSTEM - NLEAF - NSEP;
+const weights = petals.map(p => .45 + p[1]), sum = weights.reduce((a,b) => a+b);
+const pick = () => { let x = rnd() * sum, i = 0; while ((x -= weights[i]) > 0 && i < petals.length - 1) i++; return i; };
+
+for (let i = 0; i < TOTAL; i++) {
+  let kind, s, t, size, order, pet = [0,0,rnd(),0];
+  if (i < NSTEM) {                       // stem
+    kind = 1; s = rnd(); t = rnd() * Math.PI * 2; size = .034; order = s * .09;
+  } else if (i < NSTEM + NLEAF) {        // leaves
+    kind = 2; const id = Math.floor(rnd() * 3);
+    s = Math.sqrt(rnd()) * .98; t = rnd() * 2 - 1; size = .036;
+    pet = [[.3, .30, 1.15], [3.3, .48, 1.0], [1.9, .66, .85]][id].concat(0);
+    if (rnd() < .28) { t = Math.sign(t); s = rnd(); }
+    order = .09 + rnd() * .05;
+  } else if (i < NSTEM + NLEAF + NSEP) { // sepals
+    kind = 3; s = rnd(); t = rnd() * 2 - 1; size = .03;
+    pet = [Math.floor(rnd() * 5) / 5 * Math.PI * 2, 0, rnd(), 0]; order = .14 + rnd() * .02;
+  } else {                               // petals
+    kind = 0; const id = pick(); pet = petals[id];
+    s = Math.pow(rnd(), .7); t = rnd() * 2 - 1; size = .03 + rnd() * .018;
+    const e = rnd();
+    if (e < .13) { s = 1 - rnd() * .025; }             // bright rim
+    else if (e < .19) { t = Math.sign(t) * (1 - rnd() * .02); }
+    order = .16 + .84 * (rnd() * .7 + s * .3);
+  }
+  aKind[i] = kind; aPet.set(pet, i*4); aP.set([s, t, size, order], i*4);
+  aUV.set(boxes[i % NY.length], i*4);
+}
+
+// tuck the hidden phrases onto four different outer petals
+HIDDEN.forEach((_, j) => {
+  const i = TOTAL - 1 - j, p = petals[petals.length - 7 + [0, 2, 3, 5][j]];
+  aKind[i] = 4; aPet.set(p, i*4); aP.set([.55 + j * .09, (j % 2 ? .3 : -.3), .055, .9], i*4);
+  aUV.set(boxes[NY.length + j], i*4);
+});
+
+const quad = new THREE.PlaneGeometry(1, 1);
+const geo = new THREE.InstancedBufferGeometry();
+geo.index = quad.index;
+geo.setAttribute("position", quad.attributes.position);
+geo.setAttribute("uv", quad.attributes.uv);
+[["aKind",aKind,1],["aPet",aPet,4],["aUV",aUV,4],["aP",aP,4]].forEach(([n,a,c]) => geo.setAttribute(n, new THREE.InstancedBufferAttribute(a,c)));
+geo.instanceCount = TOTAL;
+
+const words = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+  uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  vertexShader: SHAPE + `
+  attribute float aKind; attribute vec4 aPet,aUV,aP;
+  varying vec2 vUv; varying vec4 vBox; varying vec3 vCol; varying float vA;
+  void main(){
+    float s=aP.x,t=aP.y,size=aP.z;
+    vec3 p,dir,side,col;
+    if(aKind<.5||aKind>3.5){
+      float s1=min(s,.985);
+      p=petal(s,t,aPet);
+      vec3 ds=petal(s1+.015,t,aPet)-petal(s1,t,aPet);
+      vec3 dt=petal(s,t+.02,aPet)-petal(s,t,aPet);
+      bool rim=s>.97;
+      vec3 nd=normalize(ds), nt=normalize(dt);
+      float h=fract(aP.w*437.);
+      float ang=rim?1.5708:(h<.5?1.:-1.)*(.45+.5*fract(aP.w*91.));
+      dir=normalize(nd*cos(ang)+nt*sin(ang)); side=normalize(nt*cos(ang)-nd*sin(ang));
+      col=mix(vec3(.62,.07,.27),vec3(.98,.40,.62),s);
+      col=mix(col,vec3(1.,.74,.84),smoothstep(.93,1.,s));
+      col*=.75+.35*aPet.z+.15*aPet.y;
+    } else if(aKind<1.5){
+      vec3 c=stemAt(s); float rad=.085-.025*s;
+      p=c+vec3(cos(t),0.,sin(t))*rad;
+      dir=normalize(stemAt(min(s+.02,1.))-stemAt(max(s-.02,0.)));
+      side=vec3(-sin(t),0.,cos(t));
+      col=vec3(.20,.62,.42)*(.7+.5*aPet.z);
+    } else if(aKind<2.5){
+      float az=aPet.x, L=aPet.z;
+      vec3 o=stemAt(aPet.y), f=vec3(cos(az),0.,sin(az)), r=vec3(-sin(az),0.,cos(az));
+      float w=.42*sin(3.14159*pow(s,.75))*L;
+      p=o+f*s*L+r*t*w+vec3(0.,.75*s*L-.45*s*s*L+.22*abs(t)*w,0.);
+      dir=abs(t)>.99?f:normalize(f*.6+r*sign(t)+vec3(0.,.3,0.));
+      side=normalize(cross(vec3(0.,1.,0.),dir));
+      col=vec3(.24,.68,.46)*(.65+.5*aPet.z);
+    } else {
+      float az=aPet.x+t*(1.-s)*.55;
+      float r=.07+sin(s*1.9)*.85, y=.5-s*s*.45;
+      p=vec3(cos(az)*r,y,sin(az)*r);
+      dir=normalize(vec3(cos(az)*cos(s*1.9),-s,sin(az)*cos(s*1.9)));
+      side=vec3(-sin(az),0.,cos(az));
+      col=vec3(.22,.60,.40);
+    }
+    // each word flies in when its turn comes
+    float appear=smoothstep(aP.w,aP.w+.04,uReveal*1.05);
+    p+=(1.-appear)*vec3(sin(aP.w*913.),cos(aP.w*577.),sin(aP.w*331.))*1.4;
+    float keep=step(fract(aP.w*1931.),mix(1.,.09,uRead*uRead));
+    float secret=step(3.5,aKind);
+    keep=max(keep,secret);
+    appear*=(aKind<.5||secret>.5)?keep:1.;
+    size*=1.-.1*uRead;
+    float len=size*aUV.z/aUV.w*mix(1.,1.25,uRead)*keep;
+    vec3 faceR=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
+    vec3 faceU=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+    float turn=smoothstep(.45,.95,uRead);
+    vec3 d2=normalize(mix(dir,faceR,turn)+faceU*.001), s2=normalize(mix(side,faceU,turn)+faceR*.001);
+    // focus: words near the point you zoomed to stay bright, the rest fade back
+    float depth=-(viewMatrix*vec4(p,1.)).z;
+    float focus=(1.-smoothstep(uFocus*1.05,uFocus*1.9,depth))*smoothstep(uFocus*.35,uFocus*.7,depth);
+    appear*=mix(1.,.07+.93*focus,uRead);
+    col=mix(col,mix(col,vec3(1.,.93,.96),step(.6,fract(aP.w*613.))),uRead*(aKind<.5?1.:0.));
+    col=mix(col,vec3(1.,.83,.45),secret*uRead);
+    p+=d2*position.x*len+s2*position.y*size*1.25*keep;
+    p=glitch(p,aP.w);
+    float g1=fract(aP.w*7919.), g2=fract(aP.w*3571.);
+    if(g1<.008*uGlitch){
+      vec3 camR=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
+      vec3 camU=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+      float tick=floor(uTime*8.);
+      vec3 c=camR*(fract(g2*13.+tick*.37)-.5)*4.4+camU*(floor((fract(g2*29.+tick*.11)-.5)*40.)*.14);
+      p=c+camR*position.x*len*5.+camU*position.y*.11;
+      col=aKind<.5?vec3(1.,.5,.8):vec3(.4,1.,.7); appear=uGlitch;
+    }
+    vUv=uv; vBox=aUV; vCol=col; vA=appear;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+  }`,
+  fragmentShader: `
+  uniform sampler2D uMap; uniform float uGlitch,uRead;
+  varying vec2 vUv; varying vec4 vBox; varying vec3 vCol; varying float vA;
+  void main(){
+    vec2 q=vec2(gl_FrontFacing?vUv.x:1.-vUv.x,vUv.y);
+    float a=texture2D(uMap,vBox.xy+q*vBox.zw).a*vA*mix(.82,1.,uRead);
+    if(a<.025) discard;
+    gl_FragColor=vec4(mix(mix(vCol,vCol*1.3+.08,uRead),vCol*1.5+vec3(.12,0.,.14),uGlitch),a);
+  }`
+}));
+words.frustumCulled = false;
+scene.add(words);
+
+/* ---------- sheer petal skin ---------- */
+petals.forEach(pet => {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 24, 18), new THREE.ShaderMaterial({
+    uniforms: { ...U, uPet: { value: new THREE.Vector4(...pet) } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: SHAPE + `uniform vec4 uPet; varying float vS; varying float vT;
+      void main(){ vS=position.y+.5; vT=position.x*2.;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(glitch(petal(vS,vT,uPet),vS),1.); }`,
+    fragmentShader: `uniform float uReveal,uRead; varying float vS; varying float vT;
+      void main(){ float vein=pow(.5+.5*cos(vT*38.+sin(vS*5.)*2.),8.);
+        float rim=smoothstep(.95,1.,vS)+smoothstep(.95,1.,abs(vT));
+        float a=(.07+.05*vein+.18*rim)*smoothstep(.2,.9,uReveal)*(1.-.65*uRead);
+        gl_FragColor=vec4(mix(vec3(.45,.03,.2),vec3(.95,.45,.65),vS),a); }`
+  }));
+  m.frustumCulled = false; m.renderOrder = -1; scene.add(m);
+});
+
+/* ---------- large floating words for the close-up ---------- */
+const big = new THREE.Group(); scene.add(big);
+for (let i = 0; i < 90; i++) {
+  const b = boxes[(i * 7) % NY.length], h = .09 + rnd() * .07;
+  const geom = new THREE.PlaneGeometry(h * b[2] / b[3], h), uv = geom.attributes.uv;
+  for (let j = 0; j < 4; j++) uv.setXY(j, b[0] + uv.getX(j) * b[2], b[1] + uv.getY(j) * b[3]);
+  const m = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({ map: atlas, transparent: true, opacity: 0, depthWrite: false,
+    color: i % 3 ? 0x8fbfa4 : 0xe4ddd8 }));
+  m.position.set((rnd() - .5) * 2.6, -1.9 + (rnd() - .5) * 2.4, .5 + rnd() * .9);
+  m.rotation.z = rnd() < .15 ? (rnd() - .5) * 1.6 : (rnd() - .5) * .1;
+  big.add(m);
+}
+
+/* ---------- dust ---------- */
+const dp = new Float32Array(600 * 3);
+for (let i = 0; i < dp.length; i++) dp[i] = (rnd() - .5) * 22;
+const dust = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(dp, 3)),
+  new THREE.PointsMaterial({ color: 0x9a8aa0, size: .025, transparent: true, opacity: .6 }));
+scene.add(dust);
+
+/* ---------- 4,000 birds: they fly as a wave, then become the rose ---------- */
+const NB = 4000, bSeed = new Float32Array(NB*4), bPet = new Float32Array(NB*4), bTo = new Float32Array(NB*3);
+for (let i = 0; i < NB; i++) {
+  bSeed.set([rnd(), rnd(), rnd(), rnd()], i*4);
+  const stem = rnd() < .14;
+  bPet.set(petals[pick()], i*4);
+  bTo.set([stem ? rnd() : Math.pow(rnd(), .6), rnd() * 2 - 1, stem ? 1 : 0], i*3);
+}
+const bgeo = new THREE.InstancedBufferGeometry();
+// two thin wings: x = span, y = sweep
+bgeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array([
+  0,.12,0, -1,-.35,0, 0,-.06,0,   0,.12,0, 0,-.06,0, 1,-.35,0 ]), 3));
+bgeo.setAttribute("aSeed", new THREE.InstancedBufferAttribute(bSeed, 4));
+bgeo.setAttribute("aPet", new THREE.InstancedBufferAttribute(bPet, 4));
+bgeo.setAttribute("aTo", new THREE.InstancedBufferAttribute(bTo, 3));
+bgeo.instanceCount = NB;
+const B = { ...U, uMorph: { value: 0 }, uBirds: { value: 1 }, uFly: { value: 0 } };
+const birds = new THREE.Mesh(bgeo, new THREE.ShaderMaterial({
+  uniforms: B, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  vertexShader: SHAPE + `
+  attribute vec4 aSeed,aPet; attribute vec3 aTo;
+  uniform float uMorph,uFly; varying float vShade; varying float vPink;
+  vec3 flock(float tm){
+    float u=fract(aSeed.x+tm*(.035+.02*aSeed.w))*2.-1.;
+    float x=u*5.2;
+    float spread=.25+.75*aSeed.z*aSeed.z;
+    float y=.25+.75*sin(x*.8+tm*1.1)+.3*sin(x*2.1-tm*1.7)+(aSeed.y-.5)*1.7*spread;
+    float z=1.2*sin(x*.55-tm*.8)+(aSeed.w-.5)*2.4*spread;
+    return vec3(x,y+.12*sin(tm*3.+aSeed.z*20.),z);
+  }
+  void main(){
+    vec3 from=flock(uFly), vel=normalize(flock(uFly+.05)-from+vec3(.001,0.,0.));
+    vec3 to=aTo.z>.5 ? stemAt(aTo.x) : petal(aTo.x,aTo.y,aPet);
+    float m=smoothstep(0.,1.,clamp(uMorph*1.5-aSeed.z*.5,0.,1.));
+    // swirl on the way in
+    float ang=(1.-m)*m*4.;
+    vec3 p=mix(from,to,m);
+    p.xz=mat2(cos(ang),sin(ang),-sin(ang),cos(ang))*p.xz;
+    vec3 side=normalize(cross(vel,vec3(0.,0.,1.)));
+    vec3 span=normalize(cross(side,vel)+vec3(0.,0.,.4));
+    float flap=sin(uTime*13.+aSeed.y*30.);
+    float size=(.035+.035*aSeed.w)*(1.-.45*m);
+    p+=(span*position.x*(.55+.45*abs(flap))+vel*position.y*1.4+side*abs(position.x)*flap*.8)*size*1.6;
+    vShade=.45+.55*aSeed.y; vPink=max(m,step(.93,aSeed.w)*.7);
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+  }`,
+  fragmentShader: `uniform float uBirds; varying float vShade; varying float vPink;
+  void main(){ gl_FragColor=vec4(mix(vec3(.93),vec3(1.,.42,.66),vPink)*(.55+.45*vShade),uBirds*(.45+.5*vShade)); }`
+}));
+birds.frustumCulled = false; scene.add(birds);
+
+const grid = new THREE.GridHelper(40, 80, 0x3a3440, 0x241f2a);
+grid.position.y = -4.4; grid.renderOrder = -2; grid.material.transparent = true; scene.add(grid);
+
+/* ---------- snow, always behind everything ---------- */
+const SNOW = 2600, sPos = new Float32Array(SNOW * 3), sSeed = new Float32Array(SNOW);
+for (let i = 0; i < SNOW; i++) {
+  sPos.set([(rnd() - .5) * 30, rnd() * 24, (rnd() - .5) * 30], i * 3);
+  sSeed[i] = rnd();
+}
+const sgeo = new THREE.BufferGeometry();
+sgeo.setAttribute("position", new THREE.BufferAttribute(sPos, 3));
+sgeo.setAttribute("aSeed", new THREE.BufferAttribute(sSeed, 1));
+const snow = new THREE.Points(sgeo, new THREE.ShaderMaterial({
+  uniforms: { ...U, uScale: { value: 1 } }, transparent: true, depthWrite: false, depthTest: false,
+  vertexShader: `attribute float aSeed; uniform float uTime,uScale,uRead; varying float vA;
+    void main(){
+      vec3 p=position;
+      p.y=mod(position.y-uTime*(.45+.8*aSeed),24.)-12.;          // fall, then start again on top
+      p.x+=sin(uTime*(.3+aSeed)+aSeed*40.)*.45;
+      p.z+=cos(uTime*(.25+aSeed*.6)+aSeed*70.)*.35;
+      vec4 mv=modelViewMatrix*vec4(p,1.);
+      gl_Position=projectionMatrix*mv;
+      gl_PointSize=min((.06+.14*aSeed*aSeed)*uScale/max(-mv.z,.1), uScale*.018);
+      vA=(.35+.55*fract(aSeed*7.))*smoothstep(.5,3.,-mv.z)*(1.-.7*uRead);
+    }`,
+  fragmentShader: `varying float vA;
+    void main(){ float d=length(gl_PointCoord-.5)*2.;
+      float a=(1.-smoothstep(.2,1.,d))*vA; if(a<.01) discard;
+      gl_FragColor=vec4(.92,.95,1.,a); }`
+}));
+snow.frustumCulled = false; snow.renderOrder = -3; scene.add(snow);
+
+/* ---------- timeline: time, distance, orbit, elevation, look-at height ---------- */
+const KEYS = [
+  [0,   7.8, 0.0,  .06,  -.2],
+  [3,   7.0, 0.5,  .12,  .4],
+  [5,   6.6, 0.9,  .62,  .6],
+  [7.6, 6.0, 1.3,  .80,  .5],
+  [8.6, 2.6, 1.57, .05, -1.4],
+  [10.8,1.9, 1.57,-.05, -1.9],
+  [12.4,3.6, 2.1, -.30,  .0],
+  [14,  7.4, 2.6,  .42,  .4],
+  [18,  7.0, 3.9,  .78,  .4],
+  [20,  8.2, 4.6,  .15,  .0],
+  [22,  13,  5.1, -.06, -1.35],
+  [24,  12,  6.28, .08, -.6]
+];
+const smooth = x => x * x * (3 - 2 * x), clamp = x => Math.min(1, Math.max(0, x));
+const ramp = (t, a, b) => smooth(clamp((t - a) / (b - a)));
+function cam(t) {
+  let i = 0; while (i < KEYS.length - 2 && t > KEYS[i+1][0]) i++;
+  const a = KEYS[i], b = KEYS[i+1], f = smooth(clamp((t - a[0]) / (b[0] - a[0])));
+  return a.map((v, j) => v + (b[j] - v) * f);
+}
+
+let t = 0, paused = false, dragX = 0, dragY = 0, zoom = 1, moved = 0, lastTap = 0, last = performance.now();
+const pan = new THREE.Vector3(), target = new THREE.Vector3(), fingers = new Map();
+
+// freeze on the open flower as soon as someone zooms
+function explore() { const r = t - OFF; if (r < 6.5 || (r > 7.6 && r < 13) || r > 21) t = OFF + 15; paused = true; }
+
+// zoom toward the point under the finger or cursor
+function zoomAt(x, y, factor) {
+  explore();
+  const next = Math.min(1.5, Math.max(.05, zoom * factor)), k = next / zoom;
+  const box = stage.getBoundingClientRect(), dist = camera.position.distanceTo(target);
+  const hh = Math.tan(camera.fov * Math.PI / 360) * dist;
+  const nx = ((x - box.left) / box.width) * 2 - 1, ny = 1 - ((y - box.top) / box.height) * 2;
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+  pan.addScaledVector(right, nx * hh * camera.aspect * (1 - k)).addScaledVector(up, ny * hh * (1 - k));
+  if (next > 1) pan.multiplyScalar(.8);
+  zoom = next;
+}
+function reset() { zoom = 1; pan.set(0, 0, 0); dragX = dragY = 0; paused = false; }
+
+stage.addEventListener("wheel", e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(e.deltaY * .0015)); }, { passive: false });
+stage.addEventListener("pointerdown", e => {
+  if (!fingers.size) moved = 0;
+  fingers.set(e.pointerId, [e.clientX, e.clientY]); stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener("pointermove", e => {
+  const old = fingers.get(e.pointerId); if (!old) return;
+  if (fingers.size === 1) {
+    const dx = e.clientX - old[0], dy = e.clientY - old[1], speed = .008 * Math.max(.15, Math.min(1, zoom));
+    moved += Math.abs(dx) + Math.abs(dy);
+    dragX -= dx * speed; dragY = Math.max(-1.2, Math.min(1.2, dragY + dy * speed * .6));
+    fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  } else {
+    const other = [...fingers].find(([id]) => id !== e.pointerId)[1];
+    const before = Math.hypot(old[0] - other[0], old[1] - other[1]);
+    const after = Math.hypot(e.clientX - other[0], e.clientY - other[1]);
+    moved += 10;
+    if (after > 0 && before > 0) zoomAt((e.clientX + other[0]) / 2, (e.clientY + other[1]) / 2, before / after);
+    fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  }
+});
+stage.addEventListener("pointerup", e => {
+  fingers.delete(e.pointerId);
+  if (fingers.size || moved >= 6) return;
+  const now = performance.now();
+  if (now - lastTap < 300) reset(); else paused = !paused;   // double tap: start over
+  lastTap = now;
+});
+stage.addEventListener("pointercancel", e => fingers.delete(e.pointerId));
+
+new ResizeObserver(() => {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h); snow.material.uniforms.uScale.value = h * renderer.getPixelRatio(); camera.aspect = w / h; camera.updateProjectionMatrix();
+}).observe(stage);
+
+renderer.setAnimationLoop(now => {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (!paused) t = (t + dt) % DUR;
+  U.uTime.value = now / 1000;
+  const r = Math.max(0, t - OFF);                 // the rose's own clock
+  const leaving = ramp(t, DUR - 2, DUR);          // rose turns back into birds
+  U.uReveal.value = ramp(t - OFF, -.3, 2.4) * (1 - ramp(t, DUR - 1.8, DUR - .4));
+  U.uBloom.value = ramp(r, 3, 5.8);
+  U.uGlitch.value = .45 * ramp(t - OFF, -.6, 0) * (1 - ramp(r, .6, 1.8));
+  B.uFly.value = now / 1000;
+  B.uMorph.value = t > DUR - 2 ? 1 - leaving : ramp(t, 4.8, 8.2);
+  B.uBirds.value = t > DUR - 2 ? ramp(t, DUR - 2, DUR - 1) : 1 - ramp(t, OFF + .4, OFF + 2.2);
+  birds.visible = B.uBirds.value > .001;
+  grid.material.opacity = 1 - ramp(t, 5, 8) + leaving;
+  dust.rotation.y = now * .00001;
+  const [, dist, orbit, elev, ly] = cam(r);
+  const fit = Math.max(1, .72 / camera.aspect), a = orbit + dragX, e = Math.max(-1.45, Math.min(1.45, elev + dragY)), d = dist * fit * zoom;
+  const yaw = a - 1.57; // yaw 0 faces the text wall
+  target.set(0, ly, 0).add(pan);
+  camera.position.set(Math.sin(yaw) * Math.cos(e) * d, Math.sin(e) * d, Math.cos(yaw) * Math.cos(e) * d).add(target);
+  camera.lookAt(target);
+  U.uRead.value = 1 - smooth(clamp((zoom - .12) / .6));
+  U.uFocus.value = d;
+
+  const close = ramp(r, 8, 9) * (1 - ramp(r, 11, 12));
+  big.visible = close > 0;
+  big.children.forEach((m, i) => { m.material.opacity = close * .95; });
+  big.position.y = (r - 9.5) * .12;
+  dust.rotation.y = now * .00001;
+
+  renderer.render(scene, camera);
+});
+window.__seek = v => { t = v; paused = true; };
+window.__zoom = zoomAt;
+</script>
+</body>
+</html>
